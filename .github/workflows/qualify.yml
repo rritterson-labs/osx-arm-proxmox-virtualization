@@ -1,0 +1,45 @@
+name: ARM64 qualification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s tests -v
+      - run: shellcheck scripts/*.sh
+
+  emulation:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify inputs and compile the two fixtures
+        run: bash scripts/prepare.sh
+      - name: Inventory firmware and exercise privilege transitions and guest lifecycle
+        run: python3 -B -m qualification.run
+      - name: Verify report
+        if: always() && hashFiles('reports/SHA256SUMS') != ''
+        working-directory: reports
+        run: sha256sum --strict -c SHA256SUMS
+      - name: Publish structured observations only
+        if: always() && hashFiles('reports/results.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: arm64-observations
+          path: |
+            reports/results.json
+            reports/SHA256SUMS
+          retention-days: 7
+          if-no-files-found: error
