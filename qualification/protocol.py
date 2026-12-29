@@ -47,18 +47,21 @@ class Boot:
 
     def result(self, kind, el, gic, cpus):
         require(self.complete, "incomplete")
-        v = self.values.copy()
-        require(v["el"] == el, "incompatible_exception_level")
-        if kind == "efi":
-            require(v["descriptors"] and v["freepages"] and v["timer"], "missing_inventory")
-            require(v["acpi"] == 1 and v["fdt"] in (0, 1), "missing_acpi")
-            require(v["uart"] and v["gicd"], "missing_device")
-            require(v["gic"] == gic and v["cpus"] == cpus, "topology")
-            granule = (v["mmfr0"] >> 20) & 15
-            v["granule_16k"] = {0: "absent", 1: "supported", 2: "supported"}.get(granule, "unknown")
-        elif kind == "el2":
-            require(v["roundtrip"] == 0x51, "transition")
-        else:
-            require(v["irq"] == 27 and v["ticks"] >= 10000, "timer")
-            require(v["secondaries"] == 14 and cpus == 4, "secondary_start")
-        return v
+        return observations(self.values.copy(), kind, el, gic, cpus)
+
+
+def observations(v, kind, el, gic, cpus):
+    require(v["el"] == el, "incompatible_exception_level")
+    if kind == "efi":
+        require(v["descriptors"] and v["freepages"] and v["timer"], "missing_inventory")
+        require(v["acpi"] == 1 and v["fdt"] in (0, 1), "missing_acpi")
+        require(v["uart"] and v["gicd"], "missing_device")
+        require(v["gic"] == gic and v["cpus"] == cpus, "topology")
+        granule = (v["mmfr0"] >> 20) & 15
+        v["granule_16k"] = {0: "absent", 1: "supported", 2: "supported"}.get(granule, "unknown")
+    elif kind == "el2":
+        require(v["roundtrip"] == 0x51, "transition")
+    else:
+        require(v["irq"] == 27 and v["ticks"] >= 10000, "timer")
+        require(v["secondaries"] == 14 and cpus == 4, "secondary_start")
+    return v

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from qualification.protocol import Boot, Fault
-from qualification.run import Console, child, validate
+from qualification.run import Console, child, validate, validate_run
 
 
 def line(key, value):
@@ -92,3 +92,36 @@ class Contract(unittest.TestCase):
         with child([sys.executable, "-c", "pass"], Path.cwd()) as proc:
             with self.assertRaisesRegex(Fault, "early_exit"):
                 Console(proc).challenge("el2", 2, 3, 1, 0, {})
+
+
+class Evidence(unittest.TestCase):
+    def setUp(self):
+        self.case = ("smp", 1, 2, 4, 1)
+        self.run_data = dict(fixture="smp", el=1, gic=2, cpus=4, cold=1,
+                             status="passed", acceleration="tcg", network="none",
+                             block="none", reset="guest", shutdown="guest", boots=[
+                                 dict(last="done", entry_el=1, challenge=f"{n:016x}",
+                                      observed=dict(el=1, secondaries=14, ticks=10000, irq=27))
+                                 for n in (42, 43)])
+
+    def test_complete(self):
+        validate_run(self.run_data, self.case, set())
+
+    def test_status_alone(self):
+        del self.run_data["boots"][0]["observed"]
+        with self.assertRaisesRegex(Fault, "missing_observation"):
+            validate_run(self.run_data, self.case, set())
+
+    def test_reset_origin(self):
+        self.run_data["reset"] = "supervisor"
+        with self.assertRaisesRegex(Fault, "lifecycle"):
+            validate_run(self.run_data, self.case, set())
+
+    def test_wrong_el(self):
+        self.run_data["boots"][1]["observed"]["el"] = 2
+        with self.assertRaisesRegex(Fault, "incompatible_exception_level"):
+            validate_run(self.run_data, self.case, set())
+
+    def test_replay(self):
+        with self.assertRaisesRegex(Fault, "duplicate_challenge"):
+            validate_run(self.run_data, self.case, {"000000000000002a"})

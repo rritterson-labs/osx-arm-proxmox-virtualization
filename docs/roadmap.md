@@ -16,7 +16,7 @@ The first claim does not imply either of the others. A Raspberry Pi booting dire
 
 ## ARM-0 — Freeze inputs and the test contract
 
-**Proposed patch in this repository:** add a qualification/arm64 directory with a revision lock, fixture manifest, schema, result parser and unit tests. Start with generated fixtures and independent code. Keep third-party imports separate and review the applicable license before incorporating any source. Use hosted jobs with read-only permissions, no stored checkout credentials and no deployment access.
+The [qualification suite](../qualification/) contains the revision lock, fixture manifest and event parser. The [contract](qualification.md) describes the schema and the [tests](../tests/) exercise it. Start with generated fixtures and independent code. Keep third-party imports separate and review the applicable license before incorporating any source. Use hosted jobs with read-only permissions, no stored checkout credentials and no deployment access.
 
 Record the upstream commits, compiler, firmware and QEMU versions, machine type and version, accelerator requested and observed, CPU model, vCPU count, memory, firmware mode, GIC version, block and network transports, and test-input digests. Distinguish emulation, native virtualization and an unobserved accelerator. QEMU's [virt board](https://www.qemu.org/docs/master/system/arm/virt.html) is a virtual platform with version-dependent choices.
 
@@ -26,7 +26,7 @@ Adopt the portable Ubuntu build report conventions for profile, run, stage, timi
 
 ## ARM-1 — Build the smallest testable machine
 
-**Proposed patch in this repository:** a freestanding ARM64 inventory payload plus a Python QEMU supervisor. Build a new read-only EFI application that can only report platform facts. Start with a single vCPU, private firmware variables, read-only fixture media, serial output, a private monitor socket and no network. Use a versioned QEMU virt machine under TCG on GitHub-hosted Linux. Pin the toolchain and firmware sources and verify their digests.
+The [firmware fixtures](../firmware/) run under a [Python QEMU supervisor](../qualification/run.py). Build a new read-only EFI application that can only report platform facts. Start with a single vCPU, private firmware variables, read-only fixture media, serial output, a private monitor socket and no network. Use a versioned QEMU virt machine under TCG on GitHub-hosted Linux. Pin the toolchain and firmware sources and verify their digests.
 
 1. Read CurrentEL safely before level-specific operations. Report the architected timer frequency, CPU feature capabilities including 16 KiB translation granules, memory descriptors, available ACPI or device tree, interrupt controller and serial device. Treat missing data as unknown. Derive addresses from validated firmware data. Do not transplant physical board addresses.
 2. Create matched fixtures varying one capability at a time. Compare EL1 and EL2 exposure, GICv2 and GICv3 and one versus four vCPUs where supported. Use the Pectin CPU tests and Malum interrupt tests as references for bounded serial assertions. Make unsupported combinations explicit in the report.
@@ -74,7 +74,3 @@ For an eligible target, start with a pinned, reviewed file producer. Prefer Malu
 3. Begin with independent full clones and separate EFI state. Verify toolchain versions, run a small Swift build and tests, reboot and check reproducibility. Reject cross-clone markers, retained credentials and leftover disks. Confirm an actual job can be cleaned up on success, timeout and controller loss before considering a live pilot.
 
 When macOS image iteration begins, first prove the separate autonomous repair loop on a disposable Ubuntu fixture. Preserve independent acceptance tests and bounded retries. This plan does not enable autonomous actions. A live registration, runner rollout or release still needs its own approval and the [existing rollout trials](https://github.com/rritterson-labs/proxmox-actions-runner/blob/b586e96471a37b321f407b8902f0783379a375e9/docs/workplan.md).
-
-## Recommended first pull request after this review
-
-Implement ARM-0 and the single-vCPU ARM-1 baseline only. Deliver a fixture parser, inventory-only payload, hosted no-network boot job, timeout and stale-result tests, and a downloadable sanitized machine report. Report which virtual hardware the payload actually observed. Trigger a firmware restart through the QEMU Machine Protocol (QMP) and require a fresh challenge response. Reserve guest-initiated reboot and exception-level transition tests for the next ARM-1 patch. Defer a fork, an installer port and any live deployment until those measurements justify them.

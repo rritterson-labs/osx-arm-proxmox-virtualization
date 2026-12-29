@@ -20,3 +20,11 @@ Schema 1 uses ASCII records on serial with an @ marker, field name, equals sign 
 The host separately observes the vCPU count, KVM state and reset origin through QMP. Only TCG is configured. EFI boots receive a supervisor reset. The EL2 fixture enters EL1, handles a synchronous exception at EL2 and verifies control returns to EL1. The SMP fixture requests a PSCI reboot followed by power off. The first and second challenge have distinct low bits to select those operations. Do not infer timer delivery or guest reboot from an EFI prompt.
 
 Reports include input and fixture hashes, the requested topology, cold start index, observed accelerator, per-boot observations, reset and shutdown evidence where applicable, elapsed time and failure category. Raw serial stays out of artifacts. Checksums detect damaged transfer. Failures before report creation appear only in the Actions job log.
+
+## Acceptance checks
+
+The expected matrix contains eight fresh launches and fifteen challenged boots. The EL1 GICv2 single-core EFI baseline runs three times. Each EFI case repeats after a supervisor reset. The direct EL2 probe runs once. The four-core EL1 probe boots twice within one launch. The report validator checks observations and lifecycle origins against each case. The workflow records the GitHub checkout revision and run ID.
+
+Two extra launches exercise the failure paths. A paused emulator must time out and be reaped. A dedicated EL2 payload started with virtualization disabled must report EL1 and stop before attempting the transition. These controls cannot replace any positive case. An unexpected mismatch in the main matrix fails qualification.
+
+Clang, LLD, libclang-cpp, libLLVM and firmware packages are checked against the manifest. The compiler uses the extracted LLVM libraries. Other runtime dependencies and QEMU follow the runner archive. The input hashes describe this build, including the FAT image's creation metadata. Byte-for-byte reproduction of the filesystem is outside this test.

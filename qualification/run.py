@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import select
 import shutil
@@ -12,7 +13,7 @@ import tempfile
 import time
 from contextlib import contextmanager
 
-from .protocol import Boot, Fault, require
+from .protocol import FIELDS, Boot, Fault, observations, require
 
 LOCK = Path("qualification/inputs.json")
 SPEC = json.loads(LOCK.read_text())
@@ -125,11 +126,15 @@ class Console:
     def challenge(self, kind, el, gic, cpus, index, record):
         nonce = (secrets.randbits(63) << 1) | index
         parser = Boot(kind, nonce)
-        end = time.monotonic() + 55
+        end = time.monotonic() + 30
         record.update(challenge=f"{nonce:016x}", last="start")
         while not parser.complete:
             data = self.line(end)
             require(data is not None, "early_exit")
+            if kind == "efi" and record["last"] == "start":
+                for marker in ("BdsDxe", "UEFI Interactive Shell", "Shell>", "failed to load", "starting Boot"):
+                    if marker.encode() in data:
+                        record["firmware_stage"] = marker
             key = parser.line(data)
             if key:
                 record["last"] = key
@@ -197,7 +202,7 @@ def execute(kind, el, gic, cpus, result, work):
                 result["reset"] = "guest" if kind == "smp" else "supervisor"
             record = {}
             result["boots"].append(record)
-            parser = console.challenge(kind, el, gic, cpus, index, record)
+            parser = console.challenge(kind, 2 if kind == "el2" else el, gic, cpus, index, record)
         if kind == "smp":
             qmp.expect("SHUTDOWN", True)
             result["shutdown"] = "guest"
@@ -210,25 +215,78 @@ def execute(kind, el, gic, cpus, result, work):
         require(proc.wait(timeout=5) == 0, "emulator_exit")
 
 
+def controls():
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp)
+        args = command("el2", 1, 3, 1)
+        check_dtb(args, work)
+        args += ["-kernel", str(BUILD / "el2.bin"), "-S", "-monitor", "none",
+                 "-serial", "stdio", "-qmp", "unix:monitor,server=on,wait=off"]
+        with child(args, work) as proc, socket.socket(socket.AF_UNIX) as sock:
+            monitor = Monitor(sock, work / "monitor", proc)
+            require(monitor.command("query-status")["status"] == "prelaunch", "not_paused")
+            try:
+                Console(proc).line(time.monotonic() + 0.5)
+            except Fault as exc:
+                require(str(exc) == "timeout" and proc.poll() is None, "wrong_timeout")
+            else:
+                raise Fault("unexpected_progress")
+        require(proc.poll() is not None, "not_reaped")
+    record = {"boots": []}
+    with tempfile.TemporaryDirectory() as temp:
+        try:
+            execute("el2", 1, 3, 1, record, Path(temp))
+        except Fault as exc:
+            require(str(exc) == "incompatible_exception_level" and
+                    record["boots"][0]["entry_el"] == 1, "wrong_incompatibility")
+        else:
+            raise Fault("missing_incompatibility")
+    return {"paused_qemu": "timeout_reaped", "el2_at_el1": "unsupported"}
+
+
+def validate_run(run, case, seen):
+    kind, el, gic, cpus, cold = case
+    require(tuple(run.get(k) for k in ("fixture", "el", "gic", "cpus", "cold")) == case,
+            "wrong_case")
+    require(run.get("status") == "passed" and "failure" not in run and
+            run.get("acceleration") == "tcg", "failed_case")
+    require(run.get("network") == "none" and
+            run.get("block") == ("virtio-blk-pci" if kind == "efi" else "none"), "transport")
+    require(run.get("reset") == {"efi": "supervisor", "smp": "guest"}.get(kind) and
+            run.get("shutdown") == ("guest" if kind == "smp" else None), "lifecycle")
+    require(len(run.get("boots", [])) == (1 if kind == "el2" else 2), "boot_count")
+    for index, boot in enumerate(run["boots"]):
+        challenge = boot.get("challenge")
+        require(isinstance(challenge, str) and re.fullmatch("[0-9a-f]{16}", challenge)
+                and int(challenge, 16) % 2 == index, "challenge")
+        require(challenge not in seen, "duplicate_challenge")
+        seen.add(challenge)
+        require(boot.get("last") == "done" and boot.get("entry_el") == el, "incomplete")
+        observed = boot.get("observed", {})
+        require(all(type(observed.get(f)) is int and 0 <= observed[f] < 2**64
+                    for f in FIELDS[kind]), "missing_observation")
+        facts = {f: observed[f] for f in FIELDS[kind]}
+        require(observed == observations(facts, kind, el, gic, cpus), "contradiction")
+
+
 def validate(report):
     require(report["schema"] == 1 and report["runs"], "empty_or_unknown")
     require(report["images"] == fingerprints(), "image_changed")
-    expected = [(k, e, g, c) for k, e, g, c, count in MATRIX for _ in range(count)]
+    require(report["inputs"] == digest(LOCK) and report["platform"] == SPEC, "inputs_changed")
+    expected = [(k, e, g, c, i+1) for k, e, g, c, count in MATRIX for i in range(count)]
     require(len(report["runs"]) == len(expected), "missing_case")
     seen = set()
     for run, case in zip(report["runs"], expected):
-        require(tuple(run[k] for k in ("fixture", "el", "gic", "cpus")) == case, "wrong_case")
-        require(run["status"] == "passed" and run["acceleration"] == "tcg", "failed_case")
-        require(len(run["boots"]) == (1 if case[0] == "el2" else 2), "boot_count")
-        for boot in run["boots"]:
-            require(boot["challenge"] not in seen, "duplicate_challenge")
-            seen.add(boot["challenge"])
+        validate_run(run, case, seen)
+    require(report.get("controls") == {"paused_qemu": "timeout_reaped",
+                                       "el2_at_el1": "unsupported"}, "controls")
 
 
 def main():
     OUTPUT.mkdir()
     report = dict(schema=1, profile="arm64-virt", status="failed", runs=[],
-                  inputs=digest(LOCK), platform=SPEC, images=fingerprints(),
+                  revision=os.getenv("GITHUB_SHA"), run_id=os.getenv("GITHUB_RUN_ID"),
+                  evidence=["serial", "qmp", "dtb"], inputs=digest(LOCK), platform=SPEC, images=fingerprints(),
                   qemu=subprocess.check_output(["qemu-system-aarch64", "--version"],
                                                text=True).splitlines()[0])
     for kind, el, gic, cpus, times in MATRIX:
@@ -252,6 +310,7 @@ def main():
             if result["status"] != "passed":
                 break
     try:
+        report["controls"] = controls()
         validate(report)
     except Fault as exc:
         report["failure"] = str(exc)
