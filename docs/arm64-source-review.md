@@ -1,6 +1,6 @@
 # ARM64 macOS runner source review
 
-**Initial static review, 2026-12-29.** Use Project Malum as the first file-builder candidate, Pectin as a source of media-free CPU tests and layout validation ideas, and macOS on Ampere as a reference for firmware discovery and boot observation. Develop a separate virtual machine target. None of the three revisions demonstrates the complete PiMox worker lifecycle. See the [development plan and acceptance tests](arm64-pimox.md).
+**Initial static review, 2026-12-29.** Use Project Malum as the first file-builder candidate, Pectin as a source of media-free CPU tests and layout validation ideas, and macOS on Ampere as a reference for firmware discovery and boot observation. Develop a separate virtual machine target. None of the three revisions demonstrates the complete PiMox worker lifecycle. See the [development plan and acceptance tests](roadmap.md).
 
 ## Scope and confidence
 

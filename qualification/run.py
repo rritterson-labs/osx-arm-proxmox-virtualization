@@ -18,7 +18,7 @@ LOCK = Path("qualification/inputs.json")
 SPEC = json.loads(LOCK.read_text())
 BUILD = Path("build").resolve()
 OUTPUT = Path("reports")
-IMAGES = ("BOOTAA64.EFI", "esp.img", "code.fd", "vars.fd", "probe.bin")
+IMAGES = ("BOOTAA64.EFI", "esp.img", "code.fd", "vars.fd", "probe.bin", "el2.bin")
 # kind, exception level, interrupt controller version, CPU count, cold starts
 MATRIX = (("efi", 1, 2, 1, 3), ("efi", 1, 3, 1, 1),
           ("efi", 2, 3, 1, 1), ("efi", 1, 2, 4, 1),
@@ -133,6 +133,9 @@ class Console:
             key = parser.line(data)
             if key:
                 record["last"] = key
+            if key == "el":
+                record["entry_el"] = parser.values["el"]
+                require(record["entry_el"] == el, "incompatible_exception_level")
             if key == "ready":
                 self.proc.stdin.write(f"{nonce:016x}".encode())
                 self.proc.stdin.flush()
@@ -177,7 +180,7 @@ def execute(kind, el, gic, cpus, result, work):
                  "-device", "virtio-blk-pci,drive=esp,bootindex=1"]
     else:
         check_dtb(args, work)
-        args += ["-kernel", str(BUILD / "probe.bin")]
+        args += ["-kernel", str(BUILD / ("el2.bin" if kind == "el2" else "probe.bin"))]
     args += ["-S", "-no-shutdown", "-monitor", "none", "-serial", "stdio",
              "-qmp", "unix:monitor,server=on,wait=off"]
     with child(args, work) as proc, socket.socket(socket.AF_UNIX) as sock:

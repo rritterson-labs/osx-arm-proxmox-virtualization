@@ -29,8 +29,11 @@ _start:
     adr x0, level
     mov x1, x21
     bl send
+#ifdef FIXTURE_EL2
     cmp x21, #2
-    b.eq el2
+    b.ne failed
+    b el2
+#endif
     cmp x21, #1
     b.ne failed
 
