@@ -1,5 +1,6 @@
 // Test-only AAVMF guest. The sole writable disk is a disposable overlay.
 #include "efi.h"
+#include "platform.h"
 
 typedef struct {
     u8 header[24];
@@ -83,6 +84,10 @@ u64 efi_main(void *image, System *system) {
     (void)image;
     sys = system;
     u64 nonce = challenge();
+    platform();
+    send("el", READ(CurrentEL) >> 2);
+    send("timer", READ(CNTFRQ_EL0));
+    send("gic", gic);
     Runtime *rt = sys->runtime;
     Block *b = disk();
     u64 before = read_sector(b), prior = variable(rt);

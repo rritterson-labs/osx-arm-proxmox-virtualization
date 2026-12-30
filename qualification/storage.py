@@ -9,7 +9,7 @@ import tempfile
 
 from .media import PATTERN, START, TARGET, prepare
 from .protocol import Fault, require
-from .run import BUILD, OUTPUT, Console, Monitor, child, command, digest
+from .run import BUILD, Console, Monitor, child, command, digest
 
 
 def clone(base, directory):
@@ -20,6 +20,7 @@ def clone(base, directory):
 
 
 def check_state(values, marker, fresh):
+    require(values["timer"] == TARGET.timer_hz, "timer_frequency")
     require(values["before"] == (PATTERN if fresh else marker), "disk_before")
     require(values["prior"] == (0 if fresh else marker), "variable_before")
     require(values["disk"] == marker, "disk_after")
@@ -52,12 +53,12 @@ def launch(directory, records, seen, marker=None, control=None):
         qmp.command("cont")
         console = Console(proc)
         for index in ([1] if marker is not None else [0, 1]):
-            if index == 1 and len(records):
+            if index == 1 and records:
                 qmp.command("system_reset")
                 qmp.expect("RESET", False)
             record = {}
             records.append(record)
-            parser = console.challenge("storage", 1, 2, 1, index, record)
+            parser = console.challenge("storage", TARGET.el, TARGET.gic, 1, index, record)
             nonce = int(record["challenge"], 16)
             require(nonce not in seen and nonce not in (0, PATTERN), "challenge")
             seen.add(nonce)
@@ -79,17 +80,20 @@ def launch(directory, records, seen, marker=None, control=None):
 def verify_overlay(directory, marker):
     path = directory / "clone.qcow2"
     subprocess.run(["qemu-img", "check", "-q", "-f", "qcow2", path], check=True, timeout=15)
-    sector = directory / "sector.raw"
-    subprocess.check_call(["qemu-img", "dd", "-f", "qcow2", f"if={path}",
-                                    f"of={sector}", "bs=512", f"skip={START//512}",
-                                    "count=1"], timeout=15)
-    require(sector.read_bytes() == marker.to_bytes(8, "little") + PATTERN.to_bytes(8, "little") * 63,
-            "overlay_readback")
+    with tempfile.TemporaryDirectory(dir=directory) as temp:
+        raw = Path(temp) / "merged.raw"
+        subprocess.run(["qemu-img", "convert", "-f", "qcow2", "-O", "raw", path, raw],
+                       check=True, timeout=30)
+        with raw.open("rb") as stream:
+            stream.seek(START)
+            require(stream.read(512) == marker.to_bytes(8, "little") +
+                    PATTERN.to_bytes(8, "little") * 63, "overlay_readback")
 
 
 def qualify(root, result):
     base, image = prepare(root)
     result["image"] = image
+    result["stage"] = "controls"
     seed = digest(BUILD / "vars.fd")
     result["seed"] = seed
     seen = set()
@@ -107,6 +111,7 @@ def qualify(root, result):
         result["controls"].append(control)
     markers = {}
     for name in ("a", "b", "reopen-a"):
+        result["stage"] = name
         directory = root / name[-1]
         if name != "reopen-a":
             clone(base, directory)
@@ -124,22 +129,26 @@ def qualify(root, result):
 
 
 def main():
-    OUTPUT.mkdir(exist_ok=True)
-    result = dict(schema=1, status="failed", image=None, controls=[], boots={},
+    output = Path("storage-reports")
+    output.mkdir(mode=0o700)
+    result = dict(schema=1, status="failed", stage="prepare", image=None, controls=[], boots={},
                   run=os.getenv("GITHUB_RUN_ID"))
     try:
         with tempfile.TemporaryDirectory() as temp:
             qualify(Path(temp), result)
         require(not Path(temp).exists(), "cleanup")
-        result["status"] = "passed"
+        result.update(stage="complete", status="passed")
     except Fault as exc:
         result["failure"] = str(exc)
         raise
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
+        result["failure"] = type(exc).__name__
+        raise
     finally:
         print(json.dumps(result), flush=True)
-        path = OUTPUT / "storage.json"
+        path = output / "storage.json"
         path.write_text(json.dumps(result, indent=2) + "\n")
-        (OUTPUT / "storage.sha256").write_text(f"{digest(path)}  storage.json\n")
+        (output / "storage.sha256").write_text(f"{digest(path)}  storage.json\n")
 
 
 if __name__ == "__main__":

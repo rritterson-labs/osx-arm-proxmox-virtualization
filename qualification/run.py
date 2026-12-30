@@ -285,7 +285,7 @@ def validate(report):
 
 
 def main():
-    OUTPUT.mkdir(exist_ok=True)
+    OUTPUT.mkdir()
     report = dict(schema=1, profile="arm64-virt", status="failed", runs=[],
                   revision=os.getenv("GITHUB_SHA"), run_id=os.getenv("GITHUB_RUN_ID"),
                   evidence=["serial", "qmp", "dtb"], inputs=digest(LOCK), platform=SPEC, images=fingerprints(),

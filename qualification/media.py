@@ -3,6 +3,7 @@ from dataclasses import asdict, dataclass
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -44,7 +45,10 @@ def malum_final(events, build, verified_hash):
     """Synthetic terminal event. A runtime hash alone never qualifies a disk."""
     expected = {"event": "final", "build": build, "artifact": "virtual-disk",
                 "verification": "verified", "sha256": verified_hash}
-    require(events and events[-1] == expected and
+    require(all(isinstance(v, str) and re.fullmatch(f"[a-f0-9]{{{n}}}", v) and int(v, 16)
+                for v, n in ((build, 40), (verified_hash, 64))), "final_event")
+    require(isinstance(events, list) and events and all(type(e) is dict for e in events)
+            and events[-1] == expected and
             all(e.get("event") == "progress" for e in events[:-1]), "final_event")
     return {"assembly": "complete", "verification": "verified", "sha256": verified_hash}
 
