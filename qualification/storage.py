@@ -11,6 +11,8 @@ from .media import PATTERN, START, TARGET, prepare
 from .protocol import Fault, require
 from .run import BUILD, Console, Monitor, child, command, digest
 
+OUTPUT = Path("storage-reports")
+
 
 def clone(base, directory):
     directory.mkdir(mode=0o700)
@@ -56,7 +58,7 @@ def launch(directory, records, seen, marker=None, control=None):
             if index == 1 and records:
                 qmp.command("system_reset")
                 qmp.expect("RESET", False)
-            record = {}
+            record = {"start": "supervisor_reset" if records else "cold"}
             records.append(record)
             parser = console.challenge("storage", TARGET.el, TARGET.gic, 1, index, record)
             nonce = int(record["challenge"], 16)
@@ -96,6 +98,9 @@ def qualify(root, result):
     result["stage"] = "controls"
     seed = digest(BUILD / "vars.fd")
     result["seed"] = seed
+    result["firmware"] = digest(BUILD / "code.fd")
+    result["qemu"] = subprocess.check_output(["qemu-system-aarch64", "--version"],
+                                             text=True, timeout=5).splitlines()[0]
     seen = set()
     for control in ("missing_disk", "wrong_bus", "interrupt"):
         with tempfile.TemporaryDirectory(dir=root) as temp:
@@ -110,6 +115,7 @@ def qualify(root, result):
         require(not work.exists(), "control_cleanup")
         result["controls"].append(control)
     markers = {}
+    result["host_readback"] = {}
     for name in ("a", "b", "reopen-a"):
         result["stage"] = name
         directory = root / name[-1]
@@ -119,25 +125,43 @@ def qualify(root, result):
         marker = launch(directory, records, seen, markers.get(name[-1]))
         markers[name[-1]] = marker
         verify_overlay(directory, marker)
+        result["host_readback"][name] = f"{marker:016x}"
         require(digest(base) == image["sha256"] and digest(BUILD / "vars.fd") == seed,
                 "base_changed")
     require(markers["a"] != markers["b"], "duplicate_marker")
     for filename in ("vars.fd", "clone.qcow2"):
         a, b = (root / n / filename for n in "ab")
         require(not a.samefile(b) and digest(a) != digest(b), "shared_state")
-    result["base_unchanged"] = True
+    result["stage"] = "mixed_state"
+    # Deliberately pair a copy of A's disk with B's variables. Neither original
+    # is exposed to this control, and only the specific mismatch can pass.
+    with tempfile.TemporaryDirectory(dir=root) as temp:
+        mixed = Path(temp)
+        shutil.copyfile(root / "a/clone.qcow2", mixed / "clone.qcow2")
+        shutil.copyfile(root / "b/vars.fd", mixed / "vars.fd")
+        evidence = []
+        try:
+            launch(mixed, evidence, seen, markers["a"])
+        except Fault as exc:
+            require(str(exc) == "variable_before" and
+                    evidence[0]["observed"]["prior"] == markers["b"], "wrong_mismatch")
+        else:
+            raise Fault("mixed_state_accepted")
+    result["controls"].append("mixed_state")
+    result["base_unchanged"] = digest(base) == image["sha256"]
+    result["seed_unchanged"] = digest(BUILD / "vars.fd") == seed
+    require(result["base_unchanged"] and result["seed_unchanged"], "base_changed")
 
 
 def main():
-    output = Path("storage-reports")
-    output.mkdir(mode=0o700)
+    OUTPUT.mkdir(mode=0o700)
     result = dict(schema=1, status="failed", stage="prepare", image=None, controls=[], boots={},
                   run=os.getenv("GITHUB_RUN_ID"))
     try:
         with tempfile.TemporaryDirectory() as temp:
             qualify(Path(temp), result)
         require(not Path(temp).exists(), "cleanup")
-        result.update(stage="complete", status="passed")
+        result.update(stage="complete", status="passed", cleanup=True)
     except Fault as exc:
         result["failure"] = str(exc)
         raise
@@ -146,9 +170,9 @@ def main():
         raise
     finally:
         print(json.dumps(result), flush=True)
-        path = output / "storage.json"
+        path = OUTPUT / "storage.json"
         path.write_text(json.dumps(result, indent=2) + "\n")
-        (output / "storage.sha256").write_text(f"{digest(path)}  storage.json\n")
+        (OUTPUT / "storage.sha256").write_text(f"{digest(path)}  storage.json\n")
 
 
 if __name__ == "__main__":

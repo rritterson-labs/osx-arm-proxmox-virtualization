@@ -58,7 +58,10 @@ static u64 challenge(void) {
         }
         if (k.ch >= '0' && k.ch <= '9') nonce = nonce * 16 + k.ch - '0';
         else if (k.ch >= 'a' && k.ch <= 'f') nonce = nonce * 16 + k.ch - 'a' + 10;
-        else continue;
+        else {
+            send("error", 11);
+            for (;;) __asm__ volatile("wfi");
+        }
         ++i;
     }
     send("nonce", nonce);

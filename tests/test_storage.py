@@ -101,3 +101,13 @@ class Contracts(unittest.TestCase):
         for el, gic in ((2, 2), (1, 3)):
             with self.assertRaises(Fault):
                 observations(dict(el=el, gic=gic), "storage", 1, 2, 1)
+
+    def test_refuse_stale_reports(self):
+        from qualification.storage import main
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            old = root / "storage.json"
+            old.write_text("original")
+            with patch("qualification.storage.OUTPUT", root), self.assertRaises(FileExistsError):
+                main()
+            self.assertEqual(old.read_text(), "original")
