@@ -70,16 +70,18 @@ power:
     cbz w0, fail
     tbnz w0, #31, fail
     mark 'S'
-    // Observe whether the ID read is trapped. Never substitute CPU features.
+    // Require both a group-1 ID trap and an implementation-defined
+    // register trap. Neither returned value is consumed or synthesized.
     trap 0x18, id_read
 id_read:
     mrs x4, revidr_el1
-    cbnz x20, untrapped
+    cbnz x20, fail
     mark 'I'
-    b wait
-untrapped:
-    mark 'U'
-wait:
+    trap 0x18, impl_read
+impl_read:
+    mrs x4, S3_0_C15_C15_7
+    cbnz x20, fail
+    mark 'T'
     mov x23, #0
     trap 1, idle
 idle:

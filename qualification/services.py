@@ -11,7 +11,8 @@ from .protocol import require
 from .run import BUILD, Console, Monitor, check_dtb, child, command, digest
 
 STEPS = ((b"R", "entry_el2"), (b"L", "lower_el1"), (b"H", "hvc"),
-         (b"S", "smc_forward"), (b"iu", "revidr"), (b"V", "wfi_virtual_irq_ack"),
+         (b"S", "smc_forward"), (b"I", "revidr_trap"), (b"T", "tidcp_trap"),
+         (b"V", "wfi_virtual_irq_ack"),
          (b"C", "psci_secondary_el2"))
 
 
@@ -30,12 +31,8 @@ def exercise(work, gic, evidence):
         for marker, name in STEPS:
             evidence["stage"] = name
             line = console.line(end)
-            if name == "revidr":
-                require(line in (b"I", b"U"), name)
-                evidence[name] = "trapped" if line == b"I" else "untrapped"
-            else:
-                require(line == marker, name)
-                evidence[name] = True
+            require(line == marker, name)
+            evidence[name] = True
             if line == b"R":
                 proc.stdin.write(nonce)
                 proc.stdin.flush()
