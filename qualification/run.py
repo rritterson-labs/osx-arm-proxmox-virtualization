@@ -123,10 +123,10 @@ class Console:
         line, self.pending = self.pending.split(b"\n", 1)
         return line.rstrip(b"\r")
 
-    def challenge(self, kind, el, gic, cpus, index, record):
+    def challenge(self, kind, el, gic, cpus, index, record, timeout=30):
         nonce = (secrets.randbits(63) << 1) | index
         parser = Boot(kind, nonce)
-        end = time.monotonic() + 30
+        end = time.monotonic() + timeout
         record.update(challenge=f"{nonce:016x}", last="start")
         while not parser.complete:
             data = self.line(end)

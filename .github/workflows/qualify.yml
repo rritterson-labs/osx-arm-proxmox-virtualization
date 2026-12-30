@@ -61,3 +61,20 @@ jobs:
             reports/SHA256SUMS
           retention-days: 7
           if-no-files-found: error
+      - name: Rehearse serial0 with the verified ARM fixtures
+        run: |
+          python3 -B -m qualification.handoff
+          (cd handoff && sha256sum --strict -c SHA256SUMS)
+      - name: Upload synthetic guest fixtures
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: arm64-handoff
+          path: |
+            handoff/storage.raw
+            handoff/esp.img
+            handoff/el2.bin
+            handoff/probe.bin
+            handoff/manifest.json
+            handoff/SHA256SUMS
+          retention-days: 7
+          if-no-files-found: error
