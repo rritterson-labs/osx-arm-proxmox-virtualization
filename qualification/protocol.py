@@ -1,6 +1,7 @@
 """Strict records from the synthetic guest. Never forward console text."""
 import re
 
+READY = {"efi": 0x101, "storage": 0x102, "el2": 0x103, "smp": 0x104}
 FIELDS = {
     "efi": ("el", "timer", "mmfr0", "descriptors", "freepages", "acpi",
             "fdt", "gic", "gicd", "uart", "cpus"),
@@ -22,6 +23,7 @@ def require(condition, code):
 class Boot:
     def __init__(self, kind, nonce):
         self.keys = iter(("ready", "nonce", *FIELDS[kind], "done"))
+        self.ready = READY[kind]
         self.nonce = nonce
         self.values = {}
         self.complete = False
@@ -38,7 +40,7 @@ class Boot:
         value = int(event[2], 16)
         require(key == next(self.keys, None), "event_order")
         if key == "ready":
-            require(value == 1, "schema")
+            require(value == self.ready, "fixture_or_schema")
         elif key in ("nonce", "done"):
             require(value == self.nonce, "stale_boot")
             self.complete = key == "done"

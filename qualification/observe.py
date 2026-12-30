@@ -21,7 +21,7 @@ CASES = {"efi": (1, 2, 1, 1), "storage": (1, 2, 1, 2),
 
 def serial_path(vmid):
     require(re.fullmatch(r"[1-9][0-9]{2,8}", vmid), "vmid")
-    return Path("/run/qemu-server") / f"{vmid}.serial0"
+    return Path("/var/run/qemu-server") / f"{vmid}.serial0"
 
 
 def connect(sock, path, timeout=30):
@@ -50,7 +50,7 @@ def observe(sock, kind, notify, timeout=90):
                 check_state(record["observed"], marker, index == 0)
             records.append(record)
             if index + 1 < count:
-                notify("reset_required" if kind == "storage" else "guest_reboot", record)
+                notify("reset_required" if kind == "storage" else "awaiting_guest_reboot", record)
         # Reject delayed conflicting evidence in a short, bounded tail window.
         end = time.monotonic() + 0.5
         while console.pending or select.select([sock], [], [], remaining(end))[0]:

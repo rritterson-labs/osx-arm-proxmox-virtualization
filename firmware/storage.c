@@ -83,7 +83,7 @@ static u64 variable(Runtime *rt) {
 u64 efi_main(void *image, System *system) {
     (void)image;
     sys = system;
-    u64 nonce = challenge();
+    u64 nonce = challenge(0x102);
     platform();
     send("el", READ(CurrentEL) >> 2);
     send("timer", READ(CNTFRQ_EL0));

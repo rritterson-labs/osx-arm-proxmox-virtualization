@@ -1,4 +1,6 @@
 """Rehearse serial observation against the exact disposable files for export."""
+from dataclasses import asdict
+import re
 import json
 import os
 from pathlib import Path
@@ -6,24 +8,56 @@ import shutil
 import socket
 import tempfile
 
-from .media import SIZE
+from .media import PATTERN, SIZE, TARGET
 from .observe import CASES, connect, observe
-from .protocol import require
+from .protocol import FIELDS, observations, require
 from .run import BUILD, OUTPUT, Monitor, check_dtb, child, command, digest, validate
-from .storage import OUTPUT as STORAGE, clone, verify_overlay
+from .storage import OUTPUT as STORAGE, check_state, clone, verify_overlay
 
 DEST = Path("handoff")
 FILES = {"storage": "storage.raw", "efi": "esp.img", "el2": "el2.bin", "smp": "probe.bin"}
 
 
+def validate_storage(report):
+    require(report.get("schema") == 1 and report.get("stage") == "complete"
+            and report.get("controls") == ["missing_disk", "wrong_bus", "interrupt",
+                                           "mixed_state"], "storage_incomplete")
+    image = report["image"]
+    require(image.get("assembly") == "complete" and image.get("verification") == "verified"
+            and image.get("target") == asdict(TARGET) and image.get("logical") == SIZE,
+            "storage_image")
+    seen = set()
+    for name in ("a", "b", "reopen-a"):
+        records = report.get("boots", {}).get(name, [])
+        reopen = name == "reopen-a"
+        require(len(records) == (1 if reopen else 2), "storage_count")
+        marker = report["boots"][name[-1]][0]["challenge"]
+        require(report.get("host_readback", {}).get(name) == marker, "readback")
+        for i, record in enumerate(records):
+            challenge = record.get("challenge", "")
+            require(isinstance(challenge, str) and re.fullmatch("[0-9a-f]{16}", challenge)
+                    and challenge not in seen and int(challenge, 16) not in (0, PATTERN)
+                    and int(challenge, 16) % 2 == (i or reopen), "challenge")
+            seen.add(challenge)
+            require(record.get("start") == ("supervisor_reset" if i else "cold") and
+                    record.get("last") == "done" and record.get("entry_el") == TARGET.el,
+                    "storage_sequence")
+            values = record.get("observed", {})
+            require(all(type(values.get(k)) is int for k in FIELDS["storage"]), "observation")
+            observations(values, "storage", TARGET.el, TARGET.gic, 1)
+            check_state(values, int(marker, 16), not (i or reopen))
+
+
 def inputs(arm1, arm2, revision, run):
-    require(arm1["status"] == arm2["status"] == "passed", "failed_suite")
+    require(arm1["status"] == arm2["status"] == "passed" and
+            "failure" not in arm1 and "failure" not in arm2, "failed_suite")
     require(arm1["revision"] == arm2["image"]["source"] == revision and
             arm1["run_id"] == arm2["run"] == run, "different_build")
     require(arm2["base_unchanged"] and arm2["seed_unchanged"] and arm2["cleanup"],
             "storage_incomplete")
     require(arm2["firmware"] == arm1["images"]["code.fd"] and
             arm2["seed"] == arm1["images"]["vars.fd"], "firmware_changed")
+    validate_storage(arm2)
     return {name: arm2["image"]["sha256"] if kind == "storage" else arm1["images"][name]
             for kind, name in FILES.items()}
 

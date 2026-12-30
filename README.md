@@ -8,4 +8,4 @@ The **contract** job exercises invalid evidence, timeouts and cleanup. The **emu
 
 Download the **arm64-observations** artifact and run `sha256sum -c SHA256SUMS` inside its extracted directory. Inspect the overall status and every run in results.json. A passing run describes only the recorded emulator configuration. KVM, PiMox, Apple OS eligibility and workload qualification require separate evidence.
 
-The [ARM-2 storage test](docs/storage.md) boots two disposable overlays from one synthetic GPT disk, checks independent EFI and disk state across reset and reopens the first VM. Its **arm64-storage** artifact contains the report and checksum. No disks are published.
+The [ARM-2 storage test](docs/storage.md) boots two disposable overlays from one synthetic GPT disk, checks independent EFI and disk state across reset and reopens the first VM. Its **arm64-storage** artifact contains the report and checksum. The separate **arm64-handoff** artifact contains the four synthetic fixtures after successful hosted serial rehearsal. See the [handoff and operator checklist](docs/handoff.md).
