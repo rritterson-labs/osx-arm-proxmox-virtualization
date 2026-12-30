@@ -1,0 +1,24 @@
+name: Resident EL2 services
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  services:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: bash scripts/prepare.sh
+      - name: Build a media-free EL2 service probe
+        run: |
+          export LD_LIBRARY_PATH="$PWD/build/pinned/usr/lib/x86_64-linux-gnu"
+          bin=build/pinned/usr/lib/llvm-21/bin
+          "$bin/clang" -target aarch64-none-elf -c firmware/services.S -o build/services.o
+          "$bin/ld.lld" -Ttext=0x40080000 --oformat=binary build/services.o -o build/services.bin
+      - run: python3 -B -m qualification.services
