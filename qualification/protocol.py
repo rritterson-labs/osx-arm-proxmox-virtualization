@@ -6,6 +6,7 @@ FIELDS = {
             "fdt", "gic", "gicd", "uart", "cpus"),
     "el2": ("el", "roundtrip"),
     "smp": ("el", "secondaries", "ticks", "irq"),
+    "storage": ("before", "prior", "disk", "variable"),
 }
 
 
@@ -51,7 +52,7 @@ class Boot:
 
 
 def observations(v, kind, el, gic, cpus):
-    require(v["el"] == el, "incompatible_exception_level")
+    require(kind == "storage" or v["el"] == el, "incompatible_exception_level")
     if kind == "efi":
         require(v["descriptors"] and v["freepages"] and v["timer"], "missing_inventory")
         require(v["acpi"] == 1 and v["fdt"] in (0, 1), "missing_acpi")
@@ -59,6 +60,8 @@ def observations(v, kind, el, gic, cpus):
         require(v["gic"] == gic and v["cpus"] == cpus, "topology")
         granule = (v["mmfr0"] >> 20) & 15
         v["granule_16k"] = {0: "absent", 1: "supported", 2: "supported"}.get(granule, "unknown")
+    elif kind == "storage":
+        return v
     elif kind == "el2":
         require(v["roundtrip"] == 0x51, "transition")
     else:
