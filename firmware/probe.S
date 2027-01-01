@@ -59,7 +59,13 @@ cpu_on:
     cmp x24, #4
     b.ne cpu_on
 wait_cpu:
-    ldar x1, [x23]
+    // Each secondary writes its own byte. Avoid exclusive stores with the MMU off.
+    ldrb w1, [x23, #1]
+    ldrb w2, [x23, #2]
+    orr w1, w1, w2
+    ldrb w2, [x23, #3]
+    orr w1, w1, w2
+    dmb sy
     cmp x1, #0x0e
     b.ne wait_cpu
     adr x0, mask
@@ -102,10 +108,8 @@ secondary:
     adr x1, arrived
     mov x2, #1
     lsl x2, x2, x0
-4:  ldaxr x3, [x1]
-    orr x3, x3, x2
-    stlxr w4, x3, [x1]
-    cbnz w4, 4b
+    // PSCI passes the CPU index as context in x0.
+    strb w2, [x1, x0]
     dsb sy
     b park
 

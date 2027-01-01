@@ -107,6 +107,16 @@ class Evidence(unittest.TestCase):
     def test_complete(self):
         validate_run(self.run_data, self.case, set())
 
+    def test_every_secondary_required_on_both_boots(self):
+        for index in (0, 1):
+            values = self.run_data["boots"][index]["observed"]
+            for mask in (0, 6, 10, 12, 15):
+                with self.subTest(index=index, mask=mask):
+                    values["secondaries"] = mask
+                    with self.assertRaisesRegex(Fault, "secondary_start"):
+                        validate_run(self.run_data, self.case, set())
+            values["secondaries"] = 14
+
     def test_status_alone(self):
         del self.run_data["boots"][0]["observed"]
         with self.assertRaisesRegex(Fault, "missing_observation"):

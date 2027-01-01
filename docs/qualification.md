@@ -34,3 +34,9 @@ Two extra launches exercise the failure paths. A paused emulator must time out a
 Clang, LLD, libclang-cpp, libLLVM and firmware packages are checked against the manifest. The compiler uses the extracted LLVM libraries. Other runtime dependencies and QEMU follow the runner archive. The input hashes describe this build, including the FAT image's creation metadata. Byte-for-byte reproduction of the filesystem is outside this test.
 
 See the [ARM-3A serial rehearsal](handoff.md) for the separate handoff artifact and limits of serial-only observations.
+
+## Physical SMP comparison
+
+The direct EL1 probe starts with address translation disabled. On a physical KVM host the original shared exclusive-store loop timed out, although it passed under TCG. The probe now gives each secondary a separate byte, cleared by the primary before CPU_ON. CPU 1 writes 2, CPU 2 writes 4 and CPU 3 writes 8. The primary combines all three bytes and requires exactly 14 on both boots. Keep the timer interrupt, reset and shutdown checks intact. A timeout alone cannot identify the failing instruction.
+
+Compare accelerators using separate launches. Record the guest counter frequency for each profile before selecting a storage test. Keep the hosted timer requirement unchanged. For performance comparisons record MMU and cache state alongside elapsed time. A bare-metal loop with translation disabled is a poor proxy for application performance.
