@@ -24,7 +24,7 @@ printf '%s\n' "$GITHUB_SHA" > root/generation
 if [[ ! -d sysroot/lib ]]; then ln -s usr/lib sysroot/lib; fi
 depmod -b "$PWD/sysroot" "$version"
 modprobe -d "$PWD/sysroot" -S "$version" --show-depends virtio_pci > modules
-for module in virtio_blk ext4; do
+for module in virtio_blk ext4 rtc-pl031; do
     modprobe -d "$PWD/sysroot" -S "$version" --show-depends "$module" >> modules
 done
 i=0

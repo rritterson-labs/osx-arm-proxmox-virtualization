@@ -81,6 +81,7 @@ def boot(console, revision, seen, prior, evidence):
     if result == ["MISSING", challenge]:
         evidence["stage"] = "missing_workload"
         return None
+    require(result != ["CLOCK_ERROR"], "hardware_clock")
     check_result(result, challenge, prior, int(time.time()))
     evidence.update(stage="passed", prior=prior, primes=78498, rtc=int(result[4]))
     return challenge
