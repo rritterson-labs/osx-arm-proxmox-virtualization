@@ -48,7 +48,9 @@ jobs:
           done
           python3 -B -m qualification.headless tcg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && hashFiles('*-report.json') != '' }}
         with:
+          # Upload sanitized failure stages even if the guest stopped early.
           name: headless-evidence
           path: |
             headless-report.json
