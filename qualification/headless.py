@@ -31,7 +31,7 @@ def manifest(revision, run):
             require(p.stat().st_size == 32 << 20, "root_size")
         files[name] = {"size": p.stat().st_size, "sha256": digest(p)}
     return dict(schema=1, revision=revision, run=run, files=files,
-                machine="virt-9.2", gic=2, memory_mib=1024, cpus=2, network="none")
+                machine="virt-9.2", network="none")
 
 
 def verify(revision, run):
@@ -87,12 +87,23 @@ def boot(console, revision, seen, prior, evidence):
     return challenge
 
 
-def trial(profile, accel, directory, revision, seen, report):
+def hardware(mode):
+    require(mode in ("tcg", "kvm", "restore", "pci"), "mode")
+    large = mode in ("restore", "pci")
+    return dict(accelerator="kvm" if mode == "kvm" else "tcg",
+                cpu="host" if mode == "kvm" else "cortex-a76",
+                virtualization=large, gic=3 if mode == "restore" else 2,
+                cpus=4 if large else 2, memory_mib=4096 if large else 1024)
+
+
+def trial(profile, mode, directory, revision, seen, report):
     start = time.monotonic()
     disk = directory / "system.raw"
     shutil.copyfile(MEDIA / (profile+".raw"), disk)
-    args = command("ubuntu", 1, 2, 2)
-    args[args.index("-m")+1] = "1024"
+    hw = hardware(mode)
+    accel = hw["accelerator"]
+    args = command("ubuntu", 2 if hw["virtualization"] else 1, hw["gic"], hw["cpus"])
+    args[args.index("-m")+1] = str(hw["memory_mib"])
     if accel == "kvm":
         args[args.index("-accel")+1] = "kvm"
         args[args.index("-cpu")+1] = "host"
@@ -104,7 +115,7 @@ def trial(profile, accel, directory, revision, seen, report):
              "-serial", "stdio", "-qmp", "unix:monitor,server=on,wait=off"]
     with child(args, directory) as proc, socket.socket(socket.AF_UNIX) as sock:
         qmp = Monitor(sock, directory/"monitor", proc, expect_kvm=accel == "kvm")
-        require(len(qmp.command("query-cpus-fast")) == 2, "cpu_count")
+        require(len(qmp.command("query-cpus-fast")) == hw["cpus"], "cpu_count")
         console = Console(proc)
         qmp.command("cont")
         prior = "empty"
@@ -120,6 +131,9 @@ def trial(profile, accel, directory, revision, seen, report):
         require(not qmp.events, "unexpected_event")
         qmp.command("quit")
         require(proc.wait(timeout=5) == 0, "exit")
+        deadline = time.monotonic()+2
+        while (line := console.line(deadline)) is not None:
+            require(not line.startswith(b"ARM4:") and b"Kernel panic" not in line, "trailing")
     report["seconds"] = round(time.monotonic()-start, 3)
 
 
@@ -130,12 +144,13 @@ def main():
         with LOCK.open("x") as f:
             json.dump(manifest(revision, run), f, indent=2)
         return
-    require(mode in ("tcg", "kvm"), "mode")
+    hw = hardware(mode)
     spec = verify(revision, run)
-    result = dict(status="failed", profile=spec, accelerator=mode, cases=[])
+    result = dict(status="failed", profile=spec, hardware=hw, accelerator=hw["accelerator"], cases=[])
     seen = set()
     try:
-        for name in ("missing", "fixed-a", "fixed-b"):
+        cases = ("fixed-a",) if hw["virtualization"] else ("missing", "fixed-a", "fixed-b")
+        for name in cases:
             case = dict(name=name, boots=[])
             result["cases"].append(case)
             with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:

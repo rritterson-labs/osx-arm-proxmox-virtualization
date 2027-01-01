@@ -42,11 +42,18 @@ jobs:
           bash headless/build.sh
           python3 -B -m qualification.headless build
       - run: |
+          for mode in restore pci; do
+            python3 -B -m qualification.headless "$mode"
+            mv headless-report.json "$mode-report.json"
+          done
           python3 -B -m qualification.headless tcg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: headless-evidence
-          path: headless-report.json
+          path: |
+            headless-report.json
+            restore-report.json
+            pci-report.json
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

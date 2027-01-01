@@ -65,6 +65,8 @@ Run the same ARM-1 inventory and ARM-2 disk proof inside a top-level PiMox-manag
 
 ## ARM-4 — Select an eligible OS path and prove a headless workload
 
+See [the ARM-4 implementation and open gates](arm4.md). The Linux rehearsal and hosted Mac reporter are separate milestones toward guest execution.
+
 Check the exact [Apple software agreement](https://www.apple.com/legal/sla/) and deployment eligibility before acquiring or using Apple inputs. The existing Tahoe reference does not establish permission for another release or Pi hardware. If eligibility is unresolved, stop Apple-specific execution and retain hosted macOS jobs. Keep open fixtures useful regardless of that decision.
 
 For an eligible target, start with a pinned, reviewed file producer. Prefer Malum for a Linux preparation experiment. Consider a Pectin Mac-side producer only if its verified runtime or extent layout solves a measured problem. Use the Ampere design for board inventory comparison. Require a separate compatibility result for each OS build. Do not mix board-specific binaries between projects.

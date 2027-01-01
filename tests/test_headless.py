@@ -83,3 +83,11 @@ class Headless(unittest.TestCase):
         r.deadline = 0
         with self.assertRaisesRegex(Fault, "expired"):
             r.accept(r.expected)
+
+    def test_profiles(self):
+        for mode, gic in (("restore", 3), ("pci", 2)):
+            self.assertEqual(h.hardware(mode), dict(accelerator="tcg", cpu="cortex-a76",
+                             gic=gic, virtualization=True, cpus=4, memory_mib=4096))
+        self.assertFalse(h.hardware("kvm")["virtualization"])
+        with self.assertRaises(Fault):
+            h.hardware("other")
