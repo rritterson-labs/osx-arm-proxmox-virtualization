@@ -25,9 +25,27 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Verify inputs and compile the two fixtures
+      - name: Verify inputs and compile fixtures
+        id: prepare
         run: bash scripts/prepare.sh
+      - name: Exercise isolated GPT overlays and EFI state
+        run: python3 -B -m qualification.storage
+      - name: Verify storage evidence
+        if: always() && hashFiles('storage-reports/storage.sha256') != ''
+        working-directory: storage-reports
+        run: sha256sum --strict -c storage.sha256
+      - name: Publish storage observations
+        if: always() && hashFiles('storage-reports/storage.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: arm64-storage
+          path: |
+            storage-reports/storage.json
+            storage-reports/storage.sha256
+          retention-days: 7
+          if-no-files-found: error
       - name: Inventory firmware and exercise privilege transitions and guest lifecycle
+        if: always() && !cancelled() && steps.prepare.outcome == 'success'
         run: python3 -B -m qualification.run
       - name: Verify report
         if: always() && hashFiles('reports/SHA256SUMS') != ''

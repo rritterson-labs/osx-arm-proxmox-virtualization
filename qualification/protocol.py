@@ -6,6 +6,7 @@ FIELDS = {
             "fdt", "gic", "gicd", "uart", "cpus"),
     "el2": ("el", "roundtrip"),
     "smp": ("el", "secondaries", "ticks", "irq"),
+    "storage": ("el", "timer", "gic", "before", "prior", "disk", "variable"),
 }
 
 
@@ -59,6 +60,8 @@ def observations(v, kind, el, gic, cpus):
         require(v["gic"] == gic and v["cpus"] == cpus, "topology")
         granule = (v["mmfr0"] >> 20) & 15
         v["granule_16k"] = {0: "absent", 1: "supported", 2: "supported"}.get(granule, "unknown")
+    elif kind == "storage":
+        require(v["gic"] == gic, "topology")
     elif kind == "el2":
         require(v["roundtrip"] == 0x51, "transition")
     else:

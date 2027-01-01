@@ -3,7 +3,7 @@
 set -euo pipefail
 mkdir build
 sudo apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update
-sudo apt-get install -y --no-install-recommends clang-21 lld-21 qemu-system-arm mtools device-tree-compiler
+sudo apt-get install -y --no-install-recommends clang-21 lld-21 qemu-system-arm qemu-utils gdisk mtools device-tree-compiler
 # Use the immutable release pocket for the compiler, linker and EFI firmware.
 python3 - <<'PY'
 import hashlib
@@ -40,3 +40,9 @@ truncate -s 32M build/esp.img
 mformat -i build/esp.img -N 12345678 ::
 mmd -i build/esp.img ::/EFI ::/EFI/BOOT
 mcopy -i build/esp.img build/BOOTAA64.EFI ::/EFI/BOOT/
+"$bin/clang" -target aarch64-pc-windows-msvc -O2 -ffreestanding -fshort-wchar \
+    -fno-stack-protector -Wall -Wextra -Werror -c firmware/storage.c -o build/storage.obj
+"$bin/lld-link" /machine:arm64 /subsystem:efi_application /entry:efi_main /nodefaultlib \
+    /timestamp:0 /out:build/storage.efi build/storage.obj
+cp build/esp.img build/storage.img
+mcopy -o -i build/storage.img build/storage.efi ::/EFI/BOOT/BOOTAA64.EFI

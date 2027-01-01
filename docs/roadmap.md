@@ -37,7 +37,7 @@ The [firmware fixtures](../firmware/) run under a [Python QEMU supervisor](../qu
 
 ## ARM-2 — Develop the virtual disk and machine description together
 
-**Proposed patches in the image factory and qualification suite:** add a typed target description and file-only artifact writer. Reuse reporting infrastructure independently of the Ubuntu amd64 profile. The first inputs are synthetic GPT partitions and a tiny open-source ARM guest. No dependency on a working macOS builder.
+The [hosted qualification suite](storage.md) owns the synthetic target description and file-only artifact writer. Defer image factory integration until there is a validated image format to consume. Reuse reporting infrastructure independently of the Ubuntu amd64 profile. The first inputs are synthetic GPT partitions and a tiny open-source ARM guest. No dependency on a working macOS builder.
 
 - Introduce explicit output types for board media, virtual disk and firmware payload. Validate architecture, boot interface, required exception level, interrupt controller, timer assumptions, device transport and firmware requirements before selecting an artifact. Refuse mismatches with a field-by-field explanation.
 - Implement a normalizer for Malum-style final events and a separate adapter for Pectin-style extent plans using synthetic inputs. The public test harness must not invoke physical installers. Enforce fresh regular files under private scratch, bounded aligned extents, unique output paths and verified read-back. No privileged writes. Record logical and allocated bytes, SHA-256, target type and source commit.

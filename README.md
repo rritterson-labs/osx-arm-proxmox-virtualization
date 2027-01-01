@@ -7,3 +7,5 @@ Run **Actions → ARM64 qualification** on a reviewed branch. GitHub-hosted x86 
 The **contract** job exercises invalid evidence, timeouts and cleanup. The **emulation** job measures EFI inventory across a small CPU and interrupt-controller matrix. A second payload checks EL2 transitions and, separately, a four-core guest timer, restart and shutdown. See the [qualification contract](docs/qualification.md).
 
 Download the **arm64-observations** artifact and run `sha256sum -c SHA256SUMS` inside its extracted directory. Inspect the overall status and every run in results.json. A passing run describes only the recorded emulator configuration. KVM, PiMox, Apple OS eligibility and workload qualification require separate evidence.
+
+The [ARM-2 storage test](docs/storage.md) boots two disposable overlays from one synthetic GPT disk, checks independent EFI and disk state across reset and reopens the first VM. Its **arm64-storage** artifact contains the report and checksum. No disks are published.

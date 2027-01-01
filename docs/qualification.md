@@ -7,6 +7,8 @@ From the repository root on a clean disposable Ubuntu 26.04 x86-64 runner, the w
 ```sh
 python3 -B -m unittest discover -s tests -v
 bash scripts/prepare.sh
+python3 -B -m qualification.storage
+(cd storage-reports && sha256sum --strict -c storage.sha256)
 python3 -B -m qualification.run
 (cd reports && sha256sum --strict -c SHA256SUMS)
 ```

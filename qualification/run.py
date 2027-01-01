@@ -135,6 +135,8 @@ class Console:
                 for marker in ("BdsDxe", "UEFI Interactive Shell", "Shell>", "failed to load", "starting Boot"):
                     if marker.encode() in data:
                         record["firmware_stage"] = marker
+            if kind == "storage" and data.startswith(b"@error="):
+                raise Fault("fixture_error" + (data[-1:].decode() if data[-1:] in b"123456789a" else ""))
             key = parser.line(data)
             if key:
                 record["last"] = key
