@@ -45,6 +45,10 @@ def event(console, deadline):
     while True:
         line = console.line(deadline)
         require(line is not None, "early_exit")
+        for marker, code in ((b"Failed to execute /init", "init_exec"), (b"Attempted to kill init", "init_exit"),
+                             (b"Unable to mount root fs", "rootfs"), (b"No working init", "no_init"),
+                             (b"Failed to spawn", "spawn"), (b"Initramfs unpacking failed", "initrd_unpack")):
+            require(marker not in line, code)
         require(b"Kernel panic" not in line, "kernel_panic")
         if line.startswith(b"ARM4:"):
             require(len(line) < 200 and line.isascii(), "framing")
