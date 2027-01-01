@@ -25,7 +25,7 @@ class Pending:
 
 
 def main():
-    domain = f"user/{os.getuid()}"
+    domain = f"gui/{os.getuid()}"
     allocation = secrets.token_hex(16)
     label = "org.example.arm4." + allocation
     boot = uuid.UUID(subprocess.check_output(["sysctl", "-n", "kern.bootsessionuuid"],
@@ -36,7 +36,7 @@ def main():
         subprocess.run(["xcrun", "swiftc", "-O", "headless/Ready.swift", "-o", binary],
                        check=True, timeout=120)
         challenge = Pending(allocation, os.environ["GITHUB_SHA"], boot)
-        src, out, plist = root/"in", root/"out", root/"agent.plist"
+        src, out, plist = root/"in", root/"out", root/(label+".plist")
         src.write_text(challenge.request+"\n")
         plist.write_bytes(plistlib.dumps(dict(Label=label, ProgramArguments=[str(binary)],
                           RunAtLoad=True, StandardInPath=str(src), StandardOutPath=str(out))))
