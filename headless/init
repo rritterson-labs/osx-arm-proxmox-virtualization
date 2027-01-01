@@ -1,0 +1,23 @@
+#!/bin/busybox sh
+export PATH=/bin:/sbin
+busybox --install -s /bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+exec </dev/ttyAMA0 >/dev/ttyAMA0 2>&1
+stty -echo
+echo ARM4:INIT
+for mod in /modules/*.ko; do
+    [ -f "$mod" ] || continue
+    insmod "$mod" || { echo ARM4:MODULE_ERROR; poweroff -f; }
+done
+for i in $(seq 1 50); do
+    [ -b /dev/vda ] && break
+    sleep 0.1
+done
+if ! mount -t ext4 /dev/vda /newroot; then
+    echo ARM4:ROOT_ERROR
+    poweroff -f
+fi
+for fs in dev proc sys; do mount -o move "/$fs" "/newroot/$fs" || poweroff -f; done
+exec switch_root /newroot /sbin/init

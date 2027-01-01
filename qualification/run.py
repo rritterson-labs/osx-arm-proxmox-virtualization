@@ -58,7 +58,7 @@ def remaining(end):
 
 
 class Monitor:
-    def __init__(self, sock, path, proc):
+    def __init__(self, sock, path, proc, *, expect_kvm=False):
         self.sock = sock
         end = time.monotonic() + 10
         while True:
@@ -72,8 +72,8 @@ class Monitor:
         self.buffer = b""
         require("QMP" in self.read(end), "greeting")
         self.command("qmp_capabilities")
-        # TCG is the only configured backend. Independently reject active KVM.
-        require(self.command("query-kvm")["enabled"] is False, "accelerator")
+        # Require the requested accelerator and reject silent fallback.
+        require(self.command("query-kvm")["enabled"] is expect_kvm, "accelerator")
 
     def read(self, end):
         while b"\n" not in self.buffer:
