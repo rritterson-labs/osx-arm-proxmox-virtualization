@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "references": {
+    "Cam396/ProjectMalum": "8b2f193df3b232e567b06ac97435c049e9bf9a62",
+    "Cosmo/pectin": "623e4d102a181a5bb1e22eec6123f4776370564e",
+    "geerlingguy/macos-on-ampere": "bab4d82e824daa2e37c5e0bbb7cbe482de5acd0f"
+  },
+  "machine": "virt-9.2",
+  "cpu": "cortex-a76",
+  "memory_mib": 512,
+  "accelerator": "tcg",
+  "packages": {
+    "libllvm21": ["1:21.1.8-6ubuntu1", "9e758998dcb4aa27abbe64f2dee7bc490d9eb0721afa334a82a2b1bf6c7648f9"],
+    "libclang-cpp21": ["1:21.1.8-6ubuntu1", "53687c45a0a4d9eac7dc1f70b2c098a9b4994f2c12d66518b26fc7f7a09bba49"],
+    "clang-21": ["1:21.1.8-6ubuntu1", "792701d9c82e5f237879cc0bda552d8a127ea24b0c7d520e815aff14bd314b03"],
+    "lld-21": ["1:21.1.8-6ubuntu1", "eb4f4208329364938c91d958fcdc3226db032c88ae3529adce13c4f3983c0603"],
+    "qemu-efi-aarch64": ["2025.11-3ubuntu7", "7c453b7ba6764d73aa8a4be34fe1d71cad452f87bbb50375b21e9ff2f7c7cb4d"]
+  }
+}
