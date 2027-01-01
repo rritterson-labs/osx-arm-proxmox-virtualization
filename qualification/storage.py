@@ -151,6 +151,9 @@ def qualify(root, result):
     result["base_unchanged"] = digest(base) == image["sha256"]
     result["seed_unchanged"] = digest(BUILD / "vars.fd") == seed
     require(result["base_unchanged"] and result["seed_unchanged"], "base_changed")
+    # Preserve only the tested, immutable synthetic base. Never stage VM state.
+    with base.open("rb") as source, (BUILD / "storage.raw").open("xb") as output:
+        shutil.copyfileobj(source, output)
 
 
 def main():

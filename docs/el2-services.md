@@ -1,0 +1,31 @@
+# What an ARM64 guest needs from EL2
+
+**Decision.** Use TCG for the unmodified EL2 entry model. Qualify KVM separately with an EL1-native guest. A KVM implementation without guest EL2 cannot run either reviewed shim unchanged. Skipping the initial privilege transition would also remove services the kernel expects later.
+
+## Source audit
+
+This analysis uses the [locked revisions](../qualification/inputs.json). It separates the virtual machine experiments from the physical board builds. The Apple software and the upstream shims are outside this test.
+
+| Function | Malum | Pectin | Implication |
+|---|---|---|---|
+| Entry and exceptions | [Per-CPU stacks and vectors](https://github.com/Cam396/ProjectMalum/blob/8b2f193df3b232e567b06ac97435c049e9bf9a62/boards/raspberry-pi-5/boot/malum_el2.S#L1-L44) | [Entry, saved context and return](https://github.com/Cosmo/pectin/blob/623e4d102a181a5bb1e22eec6123f4776370564e/kernel/shim/cpu.S#L14-L109) | Both write VBAR_EL2 and retain handlers after ERET into EL1. |
+| CPU identity and timer | [Counter access, offset, virtual CPU IDs and interrupt interface](https://github.com/Cam396/ProjectMalum/blob/8b2f193df3b232e567b06ac97435c049e9bf9a62/boards/raspberry-pi-5/boot/malum_el2.c#L320-L385) | [Similar setup with a Pi-specific event stream](https://github.com/Cosmo/pectin/blob/623e4d102a181a5bb1e22eec6123f4776370564e/kernel/shim/el2.c#L218-L273) | Both leave HCR_EL2.VM clear. They use privileged traps without running another stage of address translation. |
+| Synchronous exceptions | [System-register reads and writes, diagnostic hypercalls and PSCI](https://github.com/Cam396/ProjectMalum/blob/8b2f193df3b232e567b06ac97435c049e9bf9a62/boards/raspberry-pi-5/boot/malum_el2.c#L452-L602) | [Register handling, service dispatch and diagnostics](https://github.com/Cosmo/pectin/blob/623e4d102a181a5bb1e22eec6123f4776370564e/kernel/shim/el2.c#L466-L568) | Both enable TIDCP and trap SMC. ID group 1 trapping is conditional in Malum and enabled in Pectin. HVC and trapped SMC require different return addresses. |
+| Interrupts and idle | [Tests native delivery and conditionally relays interrupts using WFI traps and HCR virtual IRQ bits](https://github.com/Cam396/ProjectMalum/blob/8b2f193df3b232e567b06ac97435c049e9bf9a62/boards/raspberry-pi-5/boot/malum_el2.c#L255-L318) | [Direct GIC delivery, wake sources and shared interrupt routing](https://github.com/Cosmo/pectin/blob/623e4d102a181a5bb1e22eec6123f4776370564e/kernel/shim/el2.c#L496-L543) | These Pi-specific paths differ. Avoid importing physical GIC addresses or assuming a relay is required on virt. |
+| CPU lifecycle | [CPU_ON via an EL2 trampoline, PSCI poweroff and reset forwarding](https://github.com/Cam396/ProjectMalum/blob/8b2f193df3b232e567b06ac97435c049e9bf9a62/boards/raspberry-pi-5/boot/malum_el2.c#L518-L602) | [Park, suspend, wake and firmware forwarding](https://github.com/Cosmo/pectin/blob/623e4d102a181a5bb1e22eec6123f4776370564e/kernel/shim/el2.c#L347-L464) | CPU affinity and PSCI conduit selection must match the virtual machine. |
+
+The [Malum PCI experiment](https://github.com/Cam396/ProjectMalum/blob/8b2f193df3b232e567b06ac97435c049e9bf9a62/boards/raspberry-pi-5/boot/boot_vma2_pcie.py#L139-L154) requests four vCPUs, 4 GiB, GICv2 and fixed-address payloads. The [RAM-disk experiment](https://github.com/Cam396/ProjectMalum/blob/8b2f193df3b232e567b06ac97435c049e9bf9a62/boards/raspberry-pi-5/boot/boot_vma2_qemu.py#L109-L123) uses GICv3. Both use virtualization=on. The Pi-specific 24 MHz check does not apply to the generic 62.5 MHz virt experiment. [Pectin's CPU tests](https://github.com/Cosmo/pectin/blob/623e4d102a181a5bb1e22eec6123f4776370564e/tests/cpu/run.py#L42-L103) separate the EL2 entry and sleep tests from EL1 instruction emulation. A successful instruction test alone cannot qualify the entire boot path.
+
+A follow-up review of [Malum 36d421f](https://github.com/Cam396/ProjectMalum/blob/36d421f20c369da44a43be3be1b25ba84ede71ec/tests/test_el2_irq.py) found an upstream synthetic IRQ test for native delivery and forced or automatic relay. Its [revised QEMU launcher](https://github.com/Cam396/ProjectMalum/blob/36d421f20c369da44a43be3be1b25ba84ede71ec/boards/raspberry-pi-5/boot/boot_vma2_qemu.py#L146-L166) still uses EL2. Pectin's [change since the lock](https://github.com/Cosmo/pectin/compare/623e4d102a181a5bb1e22eec6123f4776370564e...3fe0705be7b96dc822ed074476ec808b1b0c9222) leaves the shim unchanged. The lock stays fixed.
+
+## Reproduce the hosted experiment
+
+Run **Resident EL2 services** and inspect the two JSON lines from [the supervisor](../qualification/services.py). It launches an independent [assembly probe](../firmware/services.S) on a two-vCPU, 512 MiB Cortex-A76 virt-9.2 machine with no disk or network. The [QEMU virt model](https://www.qemu.org/docs/master/system/arm/virt.html) exposes EL2 with virtualization enabled. [QEMU's direct boot path](https://github.com/qemu/qemu/blob/v10.2.1/hw/arm/virt.c#L2085-L2104) selects the SMC conduit for PSCI when EL2 is exposed.
+
+For each GIC model require EL2 entry, return to EL1, HVC and SMC exceptions with expected resume PCs, a forwarded PSCI version call, ID and implementation-defined register traps, WFI trap, virtual IRQ injection and acknowledgement, secondary CPU entry at EL2, challenge echo and guest-requested shutdown. This probes the architecture. It does not implement vendor-specific register semantics, run upstream code or qualify suspend, physical interrupt routing, storage, OS boot or performance.
+
+## KVM feasibility
+
+[Linux KVM](https://docs.kernel.org/virt/kvm/api.html) requires KVM_CAP_ARM_EL2 to start a vCPU at EL2. Also check the E2H0 capability for shims that expect the non-VHE register layout. Generic host virtualization support is insufficient. TCG translates the full CPU workload. There is no per-exception switch to run these shims in TCG while keeping the same virtual CPU in ordinary KVM.
+
+An EL1 port is a separate experiment. First use one CPU, the platform-provided timer, GIC and PSCI, and an independent EL1 payload. Inventory outstanding custom hypercalls and system-register behavior before attempting a port. Stop if required register traps have no supported equivalent. A successful TCG run does not establish KVM compatibility or useful build speed.

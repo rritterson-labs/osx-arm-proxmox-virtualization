@@ -15,7 +15,7 @@ u64 efi_main(void *image, System *system) {
         const u8 *p = (const u8 *)descriptors + i;
         if (le(p, 4) == 7) pages += le(p + 24, 8);
     }
-    u64 nonce = challenge();
+    u64 nonce = challenge(0x101);
     send("el", READ(CurrentEL) >> 2);
     send("timer", READ(CNTFRQ_EL0));
     send("mmfr0", READ(ID_AA64MMFR0_EL1));

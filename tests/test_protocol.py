@@ -18,7 +18,7 @@ def line(key, value):
 class Contract(unittest.TestCase):
     def setUp(self):
         self.boot = Boot("el2", 42)
-        self.events = [("ready", 1), ("nonce", 42), ("el", 2), ("roundtrip", 81), ("done", 42)]
+        self.events = [("ready", 0x103), ("nonce", 42), ("el", 2), ("roundtrip", 81), ("done", 42)]
 
     def feed(self, events):
         for key, value in events:
@@ -34,7 +34,7 @@ class Contract(unittest.TestCase):
 
     def test_stale(self):
         with self.assertRaisesRegex(Fault, "stale_boot"):
-            self.feed([("ready", 1), ("nonce", 41)])
+            self.feed([("ready", 0x103), ("nonce", 41)])
 
     def test_missing(self):
         self.feed(self.events[:-1])

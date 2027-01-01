@@ -8,7 +8,11 @@ _start:
     mrs x21, CurrentEL
     lsr x21, x21, #2
     adr x0, ready
-    mov x1, #1
+#ifdef FIXTURE_EL2
+    mov x1, #0x103
+#else
+    mov x1, #0x104
+#endif
     bl send
     mov x22, #0
     mov x3, #16

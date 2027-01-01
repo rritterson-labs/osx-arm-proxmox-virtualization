@@ -47,8 +47,8 @@ static void send(const char *s, u64 value) {
     sys->out->write(sys->out, line);
 }
 
-static u64 challenge(void) {
-    send("ready", 1);
+static u64 challenge(u64 fixture) {
+    send("ready", fixture);
     u64 nonce = 0;
     for (int i = 0; i < 16;) {
         Key k;
