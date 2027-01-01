@@ -3,7 +3,6 @@ from pathlib import Path
 import struct
 import sys
 import zlib
-from compression import zstd
 
 
 def linux_section(data):
@@ -42,6 +41,7 @@ def image(data):
         if compression == b"gzip":
             decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
         elif compression == b"zstd":
+            from compression import zstd
             decoder = zstd.ZstdDecompressor()
         else:
             raise ValueError("unknown compression")

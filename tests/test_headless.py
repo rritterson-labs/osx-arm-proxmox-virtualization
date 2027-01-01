@@ -68,3 +68,18 @@ class Headless(unittest.TestCase):
             wrong[pos] = bad
             with self.assertRaises(Fault):
                 h.check_result(wrong, NONCE, "empty", now)
+
+    def test_launchd_replay_expiry_and_restart(self):
+        from qualification.reporter import Pending
+        p = Pending(NONCE, REV, BOOT)
+        answer = p.expected
+        p.accept(answer)
+        with self.assertRaisesRegex(Fault, "expired"):
+            p.accept(answer)
+        q = Pending(NONCE, REV, BOOT)
+        with self.assertRaisesRegex(Fault, "identity"):
+            q.accept(answer)
+        r = Pending(NONCE, REV, BOOT)
+        r.deadline = 0
+        with self.assertRaisesRegex(Fault, "expired"):
+            r.accept(r.expected)

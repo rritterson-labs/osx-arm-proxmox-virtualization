@@ -56,3 +56,15 @@ jobs:
           path: candidate/
           if-no-files-found: error
           retention-days: 2
+
+  reporter:
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(uname -m)" = arm64
+          xcrun swiftc --version
+          python3 -B -m qualification.reporter
