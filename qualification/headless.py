@@ -92,7 +92,7 @@ def trial(profile, accel, directory, revision, seen, report):
         args[args.index("-accel")+1] = "kvm"
         args[args.index("-cpu")+1] = "host"
     args += ["-kernel", str(MEDIA / "Image"), "-initrd", str(MEDIA / "initrd.gz"),
-             "-append", "console=ttyAMA0 quiet panic=0 rdinit=/init",
+             "-append", "console=ttyAMA0 earlycon=pl011,0x9000000 quiet panic=0 rdinit=/init",
              "-drive", "file=system.raw,format=raw,if=none,id=root",
              "-device", "virtio-blk-pci,drive=root,disable-legacy=on",
              "-rtc", "base=utc", "-S", "-no-shutdown", "-monitor", "none",

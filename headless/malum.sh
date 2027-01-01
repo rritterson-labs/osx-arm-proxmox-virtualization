@@ -14,3 +14,6 @@ if s.count(key) != 1:
 p.write_text(s.replace(key, '"virt-9.2,gic-version=2,virtualization=on", "-nic", "none", "-accel", "tcg"'))
 PY
 python3 -B tests/test_el2_irq.py -v
+python3 -B -m unittest discover -s tests -p test_gpt.py
+python3 -B -m unittest discover -s tests -p test_apfs_write.py
+python3 -B -m unittest discover -s tests -p test_linux_build.py

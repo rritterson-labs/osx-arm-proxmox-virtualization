@@ -13,7 +13,7 @@ apt-get download "$pkg" "linux-modules-$version" busybox-static
 sha256sum ./*.deb > ../candidate/packages.sha256
 for deb in *.deb; do dpkg-deb -x "$deb" sysroot; done
 kernel="sysroot/boot/vmlinuz-$version"
-if gzip -t "$kernel" 2>/dev/null; then gzip -dc "$kernel" > ../candidate/Image; else cp "$kernel" ../candidate/Image; fi
+python3 "$base/headless/kernel.py" "$kernel" ../candidate/Image
 mkdir -p initrd/{bin,dev,proc,sys,newroot,modules} root/{bin,sbin,dev,proc,sys}
 bb=$(find sysroot -type f -name busybox -print -quit)
 for dir in initrd root; do cp "$bb" "$dir/bin/busybox"; done
