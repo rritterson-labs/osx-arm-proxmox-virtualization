@@ -12,7 +12,7 @@ sed -e 's|#include <sys/sysctl.h>|#include <sys/auxv.h>\n#include <asm/hwcap.h>|
     printf("AFP auxv=%d FPCR bits=%lu\\n", !!(getauxval(AT_HWCAP2) \& HWCAP2_AFP), observed \& mask);\
     if ((observed \& mask) != mask) {' \
     -e 's/this Mac/Linux ARM reference/g' \
-    -e 's/"_entries:/"entries:/; s/"_entries_end:/"entries_end:/; s/"_execute:/"execute:/' \
+    -e 's/"_entries:/".global entries, entries_end, execute\\nentries:/; s/"_entries_end:/"entries_end:/; s/"_execute:/"execute:/' \
     pectin/tests/cpu/x86_float.c >build/afp.c
 grep -q 'getauxval(AT_HWCAP2)' build/afp.c
 aarch64-linux-gnu-gcc -static -std=c11 -O2 -Wall -Wextra -Werror -Wno-format \
