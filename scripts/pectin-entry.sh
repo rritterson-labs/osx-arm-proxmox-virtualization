@@ -7,7 +7,7 @@ s=pectin/kernel/shim
 t=pectin/tests/cpu
 mkdir -p build
 cc=aarch64-linux-gnu-gcc
-flags=(-ffreestanding -nostdlib -static -no-pie -fno-pic -fno-stack-protector -Wl,--build-id=none)
+flags=(-ffreestanding -nostdlib -static -no-pie -fno-pic -fno-stack-protector "-Wl,--build-id=none" -DTARGET_PI5)
 "$cc" "${flags[@]}" -Os -mcpu=cortex-a76 -mgeneral-regs-only -I "$s" -T "$s/resident.ld" \
     -Wl,--defsym=resident_base=0x40090000,--defsym=resident_bytes=65536,-e,test_entry \
     "$s/cpu.S" "$t/entry.S" "$t/handlers.c" -o build/entry.elf
