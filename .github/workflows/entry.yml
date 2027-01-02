@@ -1,0 +1,33 @@
+name: Pectin CPU entry boundary
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  entry:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Cosmo/pectin
+          ref: 16b66d3cb0c54562de380cceac16e0426f2d0c6f
+          path: pectin
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu qemu-system-arm
+          bash scripts/pectin-entry.sh
+          python3 -B -m qualification.entry tcg-el2 tcg-el1 | tee build/entry.jsonl
+          test "$(wc -l < build/entry.jsonl)" = 6
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: entry-evidence
+          path: build/entry.jsonl
+          retention-days: 7
