@@ -25,9 +25,14 @@ jobs:
           bash scripts/pectin-entry.sh
           python3 -B -m qualification.entry tcg-el2 tcg-el1 | tee build/entry.jsonl
           test "$(wc -l < build/entry.jsonl)" = 6
+          bash scripts/pectin-power.sh
+          python3 -B -m qualification.power | tee build/power.jsonl
+          test "$(wc -l < build/power.jsonl)" = 9
         shell: bash
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: entry-evidence
-          path: build/entry.jsonl
+          path: |
+            build/entry.jsonl
+            build/power.jsonl
           retention-days: 7

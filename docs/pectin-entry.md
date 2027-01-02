@@ -17,3 +17,17 @@ The entry workflow pins the upstream checkout and compiles only CPU entry, frame
 Hosted CI exercises the TCG pair. On an authorized ARM host with the same pinned checkout, run bash scripts/pectin-entry.sh and python3 -B -m qualification.entry tcg-el2 tcg-el1 kvm. Compare the reported binary SHA-256 to the hosted build. The harness checks active KVM through QMP and supplies one CPU, 512 MiB RAM, GICv2, serial and no NIC or disks. A green negative control confirms a reproduced incompatibility. On a different host exposing EL2 this expectation would need reassessment.
 
 The fixture does not boot an OS, test the board firmware or claim that all possible ARM guests require EL2. It measures the prerequisite for this particular entry path. No Apple files or kernel translator are involved.
+
+## TCG runtime qualification
+
+After entry, the same workflow checks the pinned Pectin EL2 CPU assembly and C runtime with three separate EL1 test guests. The tests use four emulated Cortex-A76 CPUs on virt-9.2 with GICv2, 512 MiB and no NIC or disk. Each runs three times in a fresh process. The monitor verifies TCG, vCPU count, serial results and process termination. Only the test guests and Pectin shim run. Host CPUs, power controls and firmware receive no guest power commands.
+
+| Case | Evidence and boundary |
+| --- | --- |
+| route | An independent EL1 guest compares PSCI version responses through HVC and SMC. With only the primary online, it clears the target mask, asks EL2 to route SPI 50 and verifies its target. It sets the GIC pending bit and requires an EL1 interrupt, acknowledgement and end of interrupt. It repeats after a guest reset. QMP must see a guest reset and guest shutdown in order. |
+| sleep | Upstream sleep.c exercises secondary CPU on/off, rejected requests, 200 suspend cycles, an RTC alarm, pending and early wake sources, watchdog register simulation and interrupt state. Many cycles wake immediately. |
+| deep | Upstream deep_sleep.c uses an emulated EL3 monitor with secure=on. It checks interrupt target, priority, trigger, serial and CPU restoration, concurrent core transitions, early wake and refused suspend. The monitor stands in for secure firmware. |
+
+Run bash scripts/pectin-power.sh after checking out the same pinned sources under pectin. Then run python3 -B -m qualification.power. Input SHA-256 checks cover the selected source files. The two address changes applied to a temporary copy for deep sleep follow the upstream QEMU fixture. The workflow publishes JSON lines with per-process image hashes and elapsed times. Native and cross compilers can produce different binaries.
+
+These are whole-machine TCG tests. They establish behavior of the tested EL2 operations on the virtual platform. They do not measure a complete OS, physical sleep, PCI interrupt generation or a mixed KVM/TCG execution mode.
