@@ -1,0 +1,164 @@
+name: ARM headless qualification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upstream:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Cam396/ProjectMalum
+          ref: db4b9f42205ab2ce087280f680297f55176c7d7d
+          path: upstream
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu qemu-system-arm
+          bash headless/malum.sh
+
+  ubuntu:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 18
+    outputs:
+      payload: ${{ steps.bundle.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cpio kmod e2fsprogs qemu-system-arm qemu-utils zstd
+      - run: |
+          set -o pipefail
+          bash headless/build.sh
+          python3 -B -m qualification.headless build
+      - run: |
+          for mode in restore pci; do
+            python3 -B -m qualification.headless "$mode"
+            mv headless-report.json "$mode-report.json"
+          done
+          python3 -B -m qualification.headless tcg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && hashFiles('*-report.json') != '' }}
+        with:
+          # Upload sanitized failure stages even if the guest stopped early.
+          name: headless-evidence
+          path: |
+            headless-report.json
+            restore-report.json
+            pci-report.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          # Only after all boot and integrity checks pass.
+          name: ubuntu-arm-fixture
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: madler/zlib
+          ref: 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+          path: zlib
+          persist-credentials: false
+      - name: Build, test and verify zlib (tcg)
+        shell: bash
+        run: |
+          lscpu | grep -E "^Architecture:|^CPU\(s\):|^Model name:"
+          qemu-system-aarch64 --version
+          bash bench/root.sh
+          python3 -B -m qualification.benchmark tcg | tee tcg.jsonl
+          test "$(wc -l < tcg.jsonl)" -eq 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: benchmark-tcg
+          path: tcg.jsonl
+          retention-days: 7
+
+      - name: Package the measured ARM guest for the paired x86 run
+        id: bundle
+        run: |
+          dpkg-query -W -f='${binary:Package} ${Version} ${source:Package} ${source:Version}\n' > ubuntu-packages.txt
+          tar -czf guest.tar.gz candidate/Image candidate/initrd.gz candidate/packages.sha256 bench.raw tcg.jsonl ubuntu-packages.txt
+          echo "digest=$(sha256sum guest.tar.gz | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: paired-arm-guest
+          path: guest.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  x86-tcg:
+    needs: ubuntu
+    runs-on: ubuntu-26.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: paired-arm-guest
+      - name: Verify guest and host
+        env:
+          EXPECTED: ${{ needs.ubuntu.outputs.payload }}
+        run: |
+          test "$(uname -m)" = x86_64
+          test "$(sha256sum guest.tar.gz | cut -d ' ' -f1)" = "$EXPECTED"
+          tar -xzf guest.tar.gz candidate/Image candidate/initrd.gz bench.raw tcg.jsonl
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-arm
+          lscpu | grep -E "^Architecture:|^CPU\(s\):|^Model name:"
+          qemu-system-aarch64 --version
+      - name: Run ARM guest on x86 and compare verified trials
+        shell: bash
+        run: |
+          python3 -B -m qualification.benchmark tcg | tee x86.jsonl
+          python3 -B -m qualification.compare | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: benchmark-x86-tcg
+          path: x86.jsonl
+          retention-days: 7
+
+  reporter:
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(uname -m)" = arm64
+          xcrun swiftc --version
+          python3 -B -m qualification.reporter
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: madler/zlib
+          ref: 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+          path: zlib
+          persist-credentials: false
+      - name: Build, test and verify zlib (native)
+        shell: bash
+        run: |
+          cc --version
+          python3 -B -m qualification.benchmark native | tee native.jsonl
+          test "$(wc -l < native.jsonl)" -eq 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: benchmark-native
+          path: native.jsonl
+          retention-days: 7

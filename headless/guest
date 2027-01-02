@@ -1,0 +1,22 @@
+#!/bin/busybox sh
+export PATH=/bin
+/bin/busybox --install -s /bin
+echo ARM4:ROOT
+read -r generation < /generation
+read -r boot < /proc/sys/kernel/random/boot_id
+echo "ARM4:READY $generation $boot"
+read -r challenge
+case "$challenge" in ''|*[!0-9a-f]*) poweroff -f;; esac
+[ "${#challenge}" = 32 ] || poweroff -f
+if [ ! -x /workload ]; then
+    echo "ARM4:MISSING $challenge"
+    poweroff -f
+fi
+prior=empty
+if [ -e /marker ]; then read -r prior < /marker; fi
+hwclock -u -s -f /dev/rtc0 || { echo ARM4:CLOCK_ERROR; poweroff -f; }
+result=$(/workload) || poweroff -f
+echo "$challenge" > /marker
+sync
+echo "ARM4:DONE $challenge $prior $result $(date +%s)"
+if [ "$prior" = empty ]; then reboot -f; else poweroff -f; fi

@@ -1,0 +1,8 @@
+#!/bin/busybox sh
+export PATH=/usr/bin:/bin
+/bin/busybox --install -s /bin
+cd /src || poweroff -f
+export CC=gcc LDFLAGS="-static -no-pie -fno-use-linker-plugin"
+if ! /bin/sh run.sh; then echo BENCH:FAIL; fi
+sync
+poweroff -f
