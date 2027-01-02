@@ -43,3 +43,9 @@ The same pinned tree supplies three additional standalone Cortex-A76 fixtures. T
 The workflow records hashes, core counts and timings in instructions.jsonl. These fixtures use no Apple media, kernel translation pipeline, or network.
 
 A fourth standalone fixture uses 1 GiB to check panic-record retention and watchdog marker handling in synthetic RAM. The native Apple silicon comparison runs the pinned CPU interface script with Clang. It checks platform semantics, flag and rounding behavior, complex arithmetic, x86 floating-point behavior when FEAT_AFP is exposed, and instruction substitution parity on synthetic Rosetta test data. Hardware skips are reported separately. This does not run an Intel application.
+
+### Native reference discrepancy
+
+The pinned native flag test disagreed with Apple silicon on FJCVTZS for a positive subnormal double when flush-to-zero was enabled. Both produced zero and the input-denormal flag. Hardware also set the Z bit. The workflow preserves the original test result, recognizes only the recorded mismatch, and tests a [candidate change](../experiments/fjcvtzs.patch) in a temporary header. The candidate follows the sign of the flushed zero for the exactness bit. The hosted reference checked 6,258,000 flag and rounding cases with that header. Neither the pinned checkout nor the guest fixtures receive the patch.
+
+A separate Linux adaptation of x86_float.c uses the ARM hardware capability vector and ELF symbol spellings. It requires an unsupported-feature result for Cortex-A76 and checks the alternate floating-point comparison under QEMU's max CPU. This is a software comparison, so any native hardware skip remains a coverage gap.

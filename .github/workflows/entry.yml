@@ -63,3 +63,27 @@ jobs:
           name: native-reference
           path: native.txt
           retention-days: 7
+
+  afp-reference:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Cosmo/pectin
+          ref: 16b66d3cb0c54562de380cceac16e0426f2d0c6f
+          path: pectin
+          persist-credentials: false
+      - name: Compare alternate floating point under user-mode emulation
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user
+          bash scripts/afp-reference.sh
+          timeout 30 qemu-aarch64 -cpu cortex-a76 build/afp | tee build/control.txt
+          grep -q '^SKIP .*no FEAT_AFP' build/control.txt
+          timeout 180 qemu-aarch64 -cpu max build/afp | tee build/afp.txt
+          grep -q '^PASS 14400000 x86 floating point results' build/afp.txt
