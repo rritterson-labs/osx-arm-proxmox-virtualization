@@ -31,3 +31,13 @@ After entry, the same workflow checks the pinned Pectin EL2 CPU assembly and C r
 Run bash scripts/pectin-power.sh after checking out the same pinned sources under pectin. Then run python3 -B -m qualification.power. Input SHA-256 checks cover the selected source files. The two address changes applied to a temporary copy for deep sleep follow the upstream QEMU fixture. The workflow publishes JSON lines with per-process image hashes and elapsed times. Native and cross compilers can produce different binaries.
 
 These are whole-machine TCG tests. They establish behavior of the tested EL2 operations on the virtual platform. They do not measure a complete OS, physical sleep, PCI interrupt generation or a mixed KVM/TCG execution mode.
+
+## Instruction correctness
+
+The same pinned tree supplies three additional standalone Cortex-A76 fixtures. They enter EL1 directly, with GICv2 and 128 MiB, matching the memory range assumed by the device test. Each exact upstream success message must appear alone, with a clean observer-controlled exit, three times. Each run measures elapsed time from QMP continue through the serial result. These timings include test setup in the guest and are unsuitable for predicting CI throughput.
+
+- The single-core fast path checks undefined instruction handling against reference arithmetic and register state.
+- The four-core arithmetic subset checks unaligned atomics, page transitions, complex arithmetic and concurrent execution. It explicitly omits the signed-load substitution subtest. It is not the entire upstream suite.
+- The device-memory fixture distinguishes ordinary memory from addresses outside RAM and verifies rejected operations leave guest state unchanged.
+
+The workflow records hashes, core counts and timings in instructions.jsonl. These fixtures use no Apple media, kernel translation pipeline, or network.

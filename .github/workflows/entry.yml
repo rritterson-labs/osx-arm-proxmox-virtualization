@@ -28,6 +28,9 @@ jobs:
           bash scripts/pectin-power.sh
           python3 -B -m qualification.power | tee build/power.jsonl
           test "$(wc -l < build/power.jsonl)" = 9
+          bash scripts/pectin-instructions.sh
+          python3 -B -m qualification.instructions | tee build/instructions.jsonl
+          test "$(wc -l < build/instructions.jsonl)" = 9
         shell: bash
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -35,4 +38,5 @@ jobs:
           path: |
             build/entry.jsonl
             build/power.jsonl
+            build/instructions.jsonl
           retention-days: 7
