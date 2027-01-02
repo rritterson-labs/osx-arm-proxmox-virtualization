@@ -10,6 +10,7 @@ from .protocol import require
 from .run import Console, Monitor, child, command, digest
 
 CASES = {
+    "diagnostic": (1, 10, b"PASS panic log and watchdog marker"),
     "fast": (1, 30, b"PASS fast path for undefined instructions"),
     "arithmetic": (4, 120, b"PASS unaligned atomics and runs of complex instructions"),
     "device": (1, 10, b"PASS emulated access to device memory"),
@@ -21,7 +22,7 @@ def trial(name):
     image = Path("build", name+".elf").resolve()
     checksum = digest(image)
     args = command("instructions", 1, 2, cores)
-    args[args.index("-m")+1] = "128"
+    args[args.index("-m")+1] = "1024" if name == "diagnostic" else "128"
     args += ["-kernel", str(image), "-S", "-no-reboot", "-monitor", "none",
              "-serial", "stdio", "-qmp", "unix:qmp,server=on,wait=off"]
     with tempfile.TemporaryDirectory() as path, child(args, path) as proc, \

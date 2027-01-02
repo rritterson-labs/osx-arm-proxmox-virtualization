@@ -41,3 +41,5 @@ The same pinned tree supplies three additional standalone Cortex-A76 fixtures. T
 - The device-memory fixture distinguishes ordinary memory from addresses outside RAM and verifies rejected operations leave guest state unchanged.
 
 The workflow records hashes, core counts and timings in instructions.jsonl. These fixtures use no Apple media, kernel translation pipeline, or network.
+
+A fourth standalone fixture uses 1 GiB to check panic-record retention and watchdog marker handling in synthetic RAM. The native Apple silicon comparison runs the pinned CPU interface script with Clang. It checks platform semantics, flag and rounding behavior, complex arithmetic, x86 floating-point behavior when FEAT_AFP is exposed, and instruction substitution parity on synthetic Rosetta test data. Hardware skips are reported separately. This does not run an Intel application.

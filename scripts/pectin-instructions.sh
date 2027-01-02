@@ -15,3 +15,10 @@ if grep -q check_signed_loads build/arithmetic.c; then exit 1; fi
     "$s/x86_float.S" "$s/complex_float.S" "$s/unaligned.S" -o build/arithmetic.elf
 "${cc[@]}" -O2 -Wl,-e,test_entry "$t/device_memory.c" "$s/float_path.c" "$s/x86_float.S" \
     "$s/complex_float.S" -o build/device.elf
+(cd pectin && python3 -B - <<'PY'
+from kernel.image import keep_panic_log
+from pathlib import Path
+Path("../build/keep.S").write_text(keep_panic_log(0x48200004, 0x4820002c, 0x42d00000, 0x100000, 0x4820003c))
+PY
+)
+"${cc[@]}" -I build "$t/panic_log.S" -o build/diagnostic.elf
