@@ -1,0 +1,89 @@
+name: Pectin CPU entry boundary
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  entry:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Cosmo/pectin
+          ref: 16b66d3cb0c54562de380cceac16e0426f2d0c6f
+          path: pectin
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu qemu-system-arm
+          bash scripts/pectin-entry.sh
+          python3 -B -m qualification.entry tcg-el2 tcg-el1 | tee build/entry.jsonl
+          test "$(wc -l < build/entry.jsonl)" = 6
+          bash scripts/pectin-power.sh
+          python3 -B -m qualification.power | tee build/power.jsonl
+          test "$(wc -l < build/power.jsonl)" = 9
+          bash scripts/pectin-instructions.sh
+          python3 -B -m qualification.instructions | tee build/instructions.jsonl
+          test "$(wc -l < build/instructions.jsonl)" = 12
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: entry-evidence
+          path: |
+            build/entry.jsonl
+            build/power.jsonl
+            build/instructions.jsonl
+          retention-days: 7
+
+  native-reference:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Cosmo/pectin
+          ref: 16b66d3cb0c54562de380cceac16e0426f2d0c6f
+          path: pectin
+          persist-credentials: false
+      - name: Compare arithmetic with Apple silicon
+        shell: bash
+        run: bash scripts/native-reference.sh | tee native.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-reference
+          path: native.txt
+          retention-days: 7
+
+  afp-reference:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Cosmo/pectin
+          ref: 16b66d3cb0c54562de380cceac16e0426f2d0c6f
+          path: pectin
+          persist-credentials: false
+      - name: Compare alternate floating point under user-mode emulation
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user
+          bash scripts/afp-reference.sh
+          timeout 30 qemu-aarch64 -cpu cortex-a76 build/afp | tee build/control.txt
+          grep -q '^SKIP .*no FEAT_AFP' build/control.txt
+          timeout 180 qemu-aarch64 -cpu max build/afp | tee build/afp.txt
+          grep -q '^PASS 14400000 x86 floating point results' build/afp.txt
