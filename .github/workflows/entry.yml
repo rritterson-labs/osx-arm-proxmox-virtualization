@@ -47,20 +47,18 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
           repository: Cosmo/pectin
           ref: 16b66d3cb0c54562de380cceac16e0426f2d0c6f
+          path: pectin
           persist-credentials: false
       - name: Compare arithmetic with Apple silicon
         shell: bash
-        run: |
-          test "$(uname -m)" = arm64
-          xcrun clang --version
-          bash tests/drivers/run_cpu_interface_tests.sh | tee native.txt
-          test "$(grep -Ec '^(PASS|SKIP) ' native.txt)" = 5
-          if grep -q '^SKIP ' native.txt; then
-            echo '::warning::Hardware-dependent coverage skipped. Inspect native.txt.'
-          fi
+        run: bash scripts/native-reference.sh | tee native.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
         with:
           name: native-reference
           path: native.txt

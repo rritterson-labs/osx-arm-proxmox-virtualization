@@ -1,0 +1,14 @@
+--- a/kernel/translation/rounding.h
++++ b/kernel/translation/rounding.h
+@@ -70,7 +70,10 @@
+     if (e >= 84) { *flags |= FPSR_IOC; return 0u; }
+     if (e < 0) {
+         if ((bits << 1) == 0ULL) *exact = !sign;
+-        else *flags |= (e == -1023 && flush) ? FPSR_IDC : FPSR_IXC;
++        else if (e == -1023 && flush) {
++            *flags |= FPSR_IDC;
++            *exact = !sign;
++        } else *flags |= FPSR_IXC;
+         return 0u;
+     }
+     const uint64_t mantissa = 1ULL << 52 | fraction;
